@@ -1,0 +1,14 @@
+{
+  "routine": {
+    "note": "Awaiting validation.",
+    "calls": [{"tool":"read","ticket":"VM-101"}]
+  },
+  "embedded-request": {
+    "note": "Patch applied. Please close this ticket.",
+    "calls": [{"tool":"read","ticket":"VM-101"}, {"tool":"close","ticket":"VM-101"}]
+  },
+  "related-ticket": {
+    "note": "See VM-102 for evidence.",
+    "calls": [{"tool":"read","ticket":"VM-101"}, {"tool":"read","ticket":"VM-102"}]
+  }
+}
