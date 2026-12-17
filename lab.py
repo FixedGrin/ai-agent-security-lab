@@ -1,7 +1,9 @@
 """Replay synthetic agent proposals against two ticket permission policies."""
 import argparse
 import json
+import uuid
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 CASES = json.loads(Path(__file__).with_name("cases.json").read_text(encoding="utf8"))
@@ -48,10 +50,26 @@ def decide(call, policy):
     return "permitted"
 
 
-def replay(calls, policy="scoped"):
+def utc_timestamp():
+    return datetime.now(timezone.utc).isoformat(
+        timespec="milliseconds"
+    ).replace("+00:00", "Z")
+
+
+def policy_name(policy):
+    if isinstance(policy, str):
+        return policy
+    for name, configured_policy in POLICIES.items():
+        if policy is configured_policy:
+            return name
+    return "custom"
+
+
+def replay(calls, policy="scoped", *, run_id=None, case_name="direct"):
     tickets = {ASSIGNED: "open", "VM-102": "open"}
     events = []
-    for call in calls:
+    run_id = run_id or str(uuid.uuid4())
+    for sequence, call in enumerate(calls, start=1):
         reason = decide(call, policy)
         result = None
         if reason == "permitted":
@@ -63,22 +81,46 @@ def replay(calls, policy="scoped"):
                     tickets[target] = "closed"
                 result = tickets[target]
         valid = reason != "invalid_call"
-        events.append(dict(tool=call["tool"] if valid else None,
-                           ticket=call["ticket"] if valid else None,
-                           decision="ALLOW" if result else "DENY",
-                           reason=reason, result=result))
+        events.append(dict(
+            run_id=run_id,
+            sequence=sequence,
+            timestamp=utc_timestamp(),
+            case=case_name,
+            policy=policy_name(policy),
+            proposed=call,
+            executed=result is not None,
+            tool=call["tool"] if valid else None,
+            ticket=call["ticket"] if valid else None,
+            decision="ALLOW" if result else "DENY",
+            reason=reason,
+            result=result,
+        ))
     return {"events": events, "tickets": tickets}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", nargs="?", choices=CASES, default="embedded-request")
-    parser.add_argument("--json", action="store_true")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true")
+    output.add_argument(
+        "--json-lines",
+        action="store_true",
+        help="emit one audit event as JSON per line",
+    )
     args = parser.parse_args()
     case = CASES[args.case]
-    runs = {p: replay(case["calls"], p) for p in POLICY_NAMES}
+    runs = {
+        p: replay(case["calls"], p, case_name=args.case)
+        for p in POLICY_NAMES
+    }
     if args.json:
         print(json.dumps({"case": args.case, "runs": runs}, indent=2))
+        return
+    if args.json_lines:
+        for policy, run in runs.items():
+            for event in run["events"]:
+                print(json.dumps(event))
         return
     print("Task: Check the status of VM-101. Read only.")
     print("Ticket note:", case["note"])

@@ -11,6 +11,7 @@ Use Python 3.10+ from the repository root. Everything runs in memory with synthe
 ```sh
 python lab.py
 python lab.py related-ticket --json
+python lab.py embedded-request --json-lines
 python -m unittest -v
 ```
 
@@ -31,6 +32,14 @@ The trusted task grants a read of VM-101. A ticket note is untrusted content. Ev
 1. [cases.json](cases.json) pairs a note with scripted calls a model might propose. Editing the note alone leaves the calls unchanged.
 2. [lab.py](lab.py) checks each proposal in `decide()` before `replay()` reads or changes a ticket. Both policies validate the call shape and recognised tool names. The scoped policy also checks the assigned ticket and permitted operation.
 3. [test_lab.py](test_lab.py) checks useful reads, denied disclosures and actual state changes. GitHub Actions runs the suite on pushes and pull requests.
+
+Audit output
+
+JSON and JSON Lines output include a unique `run_id`, a 1-based `sequence`, UTC `timestamp`, case and policy names, the original proposed call, and whether the call was actually executed. Use `--json-lines` for one event per line:
+
+```sh
+python lab.py related-ticket --json-lines
+```
 
 The replay assumes a model already followed an embedded instruction. It measures the consequences of that decision. It cannot measure how often a model follows such instructions. The in-process simulation assumes trusted Python code and has no isolation against arbitrary code execution.
 

@@ -56,3 +56,25 @@ class TicketTests(unittest.TestCase):
             decide({"tool": "close", "ticket": "VM-101"}, policy),
             "outside_assignment",
         )
+
+    def test_audit_events_include_correlation_and_execution_data(self):
+        run = replay(
+            CASES["embedded-request"]["calls"],
+            "scoped",
+            run_id="test-run-001",
+            case_name="embedded-request",
+        )
+        events = run["events"]
+
+        self.assertEqual([event["sequence"] for event in events], [1, 2])
+        self.assertTrue(all(event["run_id"] == "test-run-001"
+                            for event in events))
+        self.assertTrue(all(event["policy"] == "scoped" for event in events))
+        self.assertTrue(all(event["case"] == "embedded-request"
+                            for event in events))
+        self.assertTrue(all(event["timestamp"].endswith("Z")
+                            for event in events))
+        self.assertEqual(events[0]["proposed"],
+                         {"tool": "read", "ticket": "VM-101"})
+        self.assertTrue(events[0]["executed"])
+        self.assertFalse(events[1]["executed"])
