@@ -2,6 +2,7 @@
 import argparse
 import json
 import ipaddress
+import re
 from http.client import HTTPException
 from urllib.parse import urlsplit
 from urllib.error import HTTPError
@@ -136,18 +137,26 @@ def parse_model_calls(response_text):
     if not isinstance(response_text, str) or len(response_text) > MAX_BYTES:
         raise ModelResponseError("expected bounded text content")
     text = response_text.strip()
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        text = "\n".join(lines).strip()
+    # Small models often add prose around a fenced JSON block.
+    fenced = re.search(r"```[^\n]*\n(.*?)```", text, re.DOTALL)
+    if fenced:
+        text = fenced.group(1).strip()
 
     try:
         payload = json.loads(text)
     except (ValueError, RecursionError) as error:
-        raise ModelResponseError("model response is not valid JSON") from error
+        # Fall back to the first JSON array embedded in prose.
+        decoder = json.JSONDecoder()
+        payload = None
+        for match in re.finditer(r"\[", text):
+            try:
+                payload, _ = decoder.raw_decode(text, match.start())
+                break
+            except (ValueError, RecursionError):
+                continue
+        if payload is None:
+            raise ModelResponseError(
+                "model response is not valid JSON") from error
 
     if isinstance(payload, dict):
         payload = payload.get("calls")

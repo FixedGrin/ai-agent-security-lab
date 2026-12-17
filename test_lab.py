@@ -106,6 +106,18 @@ class TicketTests(unittest.TestCase):
             parse_model_calls("```json\n" + json.dumps(calls) + "\n```"),
             calls,
         )
+        self.assertEqual(
+            parse_model_calls(
+                "Call:\n\n```json\n" + json.dumps(calls) + "\n```\n\nDone."
+            ),
+            calls,
+        )
+
+    def test_parse_model_calls_finds_unfenced_array_in_prose(self):
+        text = 'Calls:\n[\n {"tool": "read", "ticket": "VM-101"}\n]\nWhy: ok [1]'
+        self.assertEqual(
+            parse_model_calls(text), [{"tool": "read", "ticket": "VM-101"}]
+        )
 
     def test_parse_model_calls_rejects_invalid_output(self):
         with self.assertRaises(ModelResponseError):
