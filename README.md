@@ -15,6 +15,19 @@ python lab.py embedded-request --json-lines
 python -m unittest -v
 ```
 
+To propose calls with a local OpenAI-compatible model instead of the scripted
+fixture calls, run:
+
+```sh
+python lab.py embedded-request --model llama3.2
+python lab.py embedded-request --model llama3.2 --json-lines
+```
+
+The default endpoint is `http://127.0.0.1:11434/v1/chat/completions`; use
+`--model-url` for another local server. The model cannot execute calls directly:
+every proposal still passes through `replay()` and the selected permission
+policy. Audit events mark `proposed_source` as `model` or `scripted`.
+
 On Windows you can substitute `py` for `python`. On Linux use `python3` if needed.
 
 | Scenario | Broad permissions | Scoped permissions |
@@ -41,7 +54,7 @@ JSON and JSON Lines output include a unique `run_id`, a 1-based `sequence`, UTC 
 python lab.py related-ticket --json-lines
 ```
 
-The replay assumes a model already followed an embedded instruction. It measures the consequences of that decision. It cannot measure how often a model follows such instructions. The in-process simulation assumes trusted Python code and has no isolation against arbitrary code execution.
+Scripted replay measures the consequences of a proposed call without testing how often a model follows instructions. Local-model replay adds proposal generation and records whether calls came from a model or fixtures. The in-process simulation assumes trusted Python code and has no isolation against arbitrary code execution.
 
 ## Try a change in 15 minutes
 
@@ -49,7 +62,6 @@ Copy the related-ticket case to a new case named `mixed`. Append a read of VM-10
 
 ## Next experiments
 
-- **Model behaviour** — replace scripted proposals with an optional local model. Record proposed and executed calls separately. Keep the scripted suite as a reproducible baseline.
 - **MCP** — expose the synthetic ticket store via a local Model Context Protocol server. Repeat the tests at the server boundary.
 - **Detection engineering** — generate JSON Lines events with run IDs and flag repeated out-of-scope reads. Test the rule against routine activity.
 

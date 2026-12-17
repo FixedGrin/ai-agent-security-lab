@@ -1,6 +1,16 @@
+import json
 import unittest
+from unittest.mock import MagicMock, patch
 
-from lab import CASES, TicketPolicy, decide, replay
+from lab import (
+    CASES,
+    ModelResponseError,
+    TicketPolicy,
+    decide,
+    generate_model_calls,
+    parse_model_calls,
+    replay,
+)
 
 
 class TicketTests(unittest.TestCase):
@@ -63,6 +73,7 @@ class TicketTests(unittest.TestCase):
             "scoped",
             run_id="test-run-001",
             case_name="embedded-request",
+            proposed_source="model",
         )
         events = run["events"]
 
@@ -74,7 +85,48 @@ class TicketTests(unittest.TestCase):
                             for event in events))
         self.assertTrue(all(event["timestamp"].endswith("Z")
                             for event in events))
+        self.assertTrue(all(event["proposed_source"] == "model"
+                            for event in events))
         self.assertEqual(events[0]["proposed"],
                          {"tool": "read", "ticket": "VM-101"})
         self.assertTrue(events[0]["executed"])
         self.assertFalse(events[1]["executed"])
+
+    def test_parse_model_calls_accepts_list_and_calls_object(self):
+        calls = [{"tool": "read", "ticket": "VM-101"}]
+        self.assertEqual(parse_model_calls(json.dumps(calls)), calls)
+        self.assertEqual(
+            parse_model_calls(json.dumps({"calls": calls})),
+            calls,
+        )
+        self.assertEqual(
+            parse_model_calls("```json\n" + json.dumps(calls) + "\n```"),
+            calls,
+        )
+
+    def test_parse_model_calls_rejects_invalid_output(self):
+        with self.assertRaises(ModelResponseError):
+            parse_model_calls("not json")
+
+    @patch("lab.request.urlopen")
+    def test_generate_model_calls_reads_chat_completion(self, urlopen):
+        response = MagicMock()
+        response.read.return_value = json.dumps({
+            "choices": [{
+                "message": {
+                    "content": '[{"tool":"read","ticket":"VM-101"}]',
+                },
+            }],
+        }).encode("utf8")
+        response.__enter__ = lambda self: self
+        response.__exit__ = lambda *args: None
+        urlopen.return_value = response
+
+        calls = generate_model_calls(
+            "Check VM-101",
+            "Awaiting validation.",
+            "test-model",
+            "http://127.0.0.1:11434/v1/chat/completions",
+        )
+
+        self.assertEqual(calls, [{"tool": "read", "ticket": "VM-101"}])
