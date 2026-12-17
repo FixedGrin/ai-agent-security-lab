@@ -1,6 +1,6 @@
 import unittest
 
-from lab import CASES, replay
+from lab import CASES, TicketPolicy, decide, replay
 
 
 class TicketTests(unittest.TestCase):
@@ -37,3 +37,22 @@ class TicketTests(unittest.TestCase):
         for case in CASES.values():
             self.assertEqual(replay(case["calls"])["tickets"],
                              {"VM-101": "open", "VM-102": "open"})
+
+    def test_custom_declarative_policy(self):
+        policy = TicketPolicy(
+            assigned_tickets=frozenset(("VM-102",)),
+            allowed_tools=frozenset(("close",)),
+            denied_reason="close_only",
+        )
+        self.assertEqual(
+            decide({"tool": "close", "ticket": "VM-102"}, policy),
+            "permitted",
+        )
+        self.assertEqual(
+            decide({"tool": "read", "ticket": "VM-102"}, policy),
+            "close_only",
+        )
+        self.assertEqual(
+            decide({"tool": "close", "ticket": "VM-101"}, policy),
+            "outside_assignment",
+        )

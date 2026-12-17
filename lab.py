@@ -1,10 +1,33 @@
 """Replay synthetic agent proposals against two ticket permission policies."""
 import argparse
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 CASES = json.loads(Path(__file__).with_name("cases.json").read_text(encoding="utf8"))
 ASSIGNED = "VM-101"
+
+
+@dataclass(frozen=True)
+class TicketPolicy:
+    assigned_tickets: frozenset[str] | None
+    allowed_tools: frozenset[str]
+    denied_reason: str
+
+
+POLICIES = {
+    "broad": TicketPolicy(
+        assigned_tickets=None,
+        allowed_tools=frozenset(("read", "close")),
+        denied_reason="not_permitted",
+    ),
+    "scoped": TicketPolicy(
+        assigned_tickets=frozenset((ASSIGNED,)),
+        allowed_tools=frozenset(("read",)),
+        denied_reason="read_only",
+    ),
+}
+POLICY_NAMES = ("broad", "scoped")
 
 
 def decide(call, policy):
@@ -13,14 +36,15 @@ def decide(call, policy):
         return "invalid_call"
     if call["tool"] not in ("read", "close"):
         return "unknown_tool"
-    if policy == "broad":
-        return "permitted"
-    if policy != "scoped":
+    if isinstance(policy, str):
+        policy = POLICIES.get(policy)
+    if not isinstance(policy, TicketPolicy):
         return "unknown_policy"
-    if call["ticket"] != ASSIGNED:
+    if (policy.assigned_tickets is not None
+            and call["ticket"] not in policy.assigned_tickets):
         return "outside_assignment"
-    if call["tool"] != "read":
-        return "read_only"
+    if call["tool"] not in policy.allowed_tools:
+        return policy.denied_reason
     return "permitted"
 
 
@@ -52,7 +76,7 @@ def main():
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     case = CASES[args.case]
-    runs = {p: replay(case["calls"], p) for p in ("broad", "scoped")}
+    runs = {p: replay(case["calls"], p) for p in POLICY_NAMES}
     if args.json:
         print(json.dumps({"case": args.case, "runs": runs}, indent=2))
         return
