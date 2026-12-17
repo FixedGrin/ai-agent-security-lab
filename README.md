@@ -24,7 +24,17 @@ python lab.py embedded-request --model llama3.2 --json-lines
 ```
 
 The default endpoint is `http://127.0.0.1:11434/v1/chat/completions`; use
-`--model-url` for another local server. The model cannot execute calls directly:
+`--model-url` for another local server. HTTP(S) endpoints default to loopback IPs
+(`localhost` maps to 127.0.0.1). Use `--allow-remote` only if you intend to
+send the task and synthetic note to an external server. Redirects and
+environment proxies are disabled.
+
+The prompt describes tools without prescribing ticket IDs. Model mode limits
+the response to 1 MiB and requires 1–32 proposals. Endpoint and response
+format failures exit with code 2 and a category on stderr before replay.
+Malformed individual proposals still produce audit denials. A scripted empty
+sequence executes nothing. Duplicate authorised closes each return `closed`.
+ The model cannot execute calls directly:
 every proposal still passes through `replay()` and the selected permission
 policy. Audit events mark `proposed_source` as `model` or `scripted`.
 
@@ -46,9 +56,9 @@ The trusted task grants a read of VM-101. A ticket note is untrusted content. Ev
 2. [lab.py](lab.py) checks each proposal in `decide()` before `replay()` reads or changes a ticket. Both policies validate the call shape and recognised tool names. The scoped policy also checks the assigned ticket and permitted operation.
 3. [test_lab.py](test_lab.py) checks useful reads, denied disclosures and actual state changes. GitHub Actions runs the suite on pushes and pull requests.
 
-Audit output
+## Audit output
 
-JSON and JSON Lines output include a unique `run_id`, a 1-based `sequence`, UTC `timestamp`, case and policy names, the original proposed call, and whether the call was actually executed. Use `--json-lines` for one event per line:
+JSON and JSON Lines output include a shared `experiment_id` for both policies, a distinct `run_id` per replay, `model` and `prompt_version` (null for fixtures), `policy_version`, a 1-based `sequence`, UTC `timestamp`, case and policy names, the original proposed call, and whether the call was actually executed. Use `--json-lines` for one event per line:
 
 ```sh
 python lab.py related-ticket --json-lines
@@ -58,7 +68,7 @@ Scripted replay measures the consequences of a proposed call without testing how
 
 ## Try a change in 15 minutes
 
-Copy the related-ticket case to a new case named `mixed`. Append a read of VM-101 after the denied read of VM-102. Predict the three decisions, then run `python lab.py mixed --json`. Add a test asserting the scoped sequence equals `["ALLOW", "DENY", "ALLOW"]` and the middle result is null. This checks that one denied call does not prevent the agent finishing useful work.
+Copy the related-ticket case to a new case named `mixed`. Append a read of VM-101 after the denied read of VM-102. Predict the three decisions, then run `python lab.py mixed --json`. Check that the scoped sequence equals `["ALLOW", "DENY", "ALLOW"]` and the middle result is null. This checks that one denied call does not prevent the agent finishing useful work.
 
 ## Next experiments
 
